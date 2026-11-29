@@ -15,10 +15,17 @@
 5. **Infrastructures Réseau & Sécurité Zero-Trust** : Conception et déploiement de réseaux d'entreprises sécurisés, segmentation VLAN, firewalls et VPN haute sécurité.
 6. **Intelligence Artificielle & Automatisation** : Systèmes agentiques, modèles d'automatisation des flux métier et IA prédictive.
 
+## Produits Phares Quantis
+1. **Quantis-Stock** (https://stock.quantisbf.com) : ERP de gestion commerciale, caisse POS tactile, multi-dépôts et facturation FCFA / TVA 18 % offline-first.
+2. **Quantis-IA** : Assistants IA autonomes Local-First basés sur OpenJarvis & Ollama avec pilotage vocal Quantis Voice.
+3. **Quantis-Phone** : Téléphonie IP souveraine Asterisk PJSIP, WebRTC & visioconférence LiveKit SFU chiffrée.
+4. **Quantis Atrium** : Plateforme SaaS 3D et visites 360° HD pour hôtels, resorts et restaurants (jumeaux 3D Three.js, carte QR code, commande cuisine temps réel, Mobile Money, marque blanche & API v1).
+
 ## Philosophie Fondatrice
 « Nous ne cherchons pas à avoir raison. Nous cherchons à découvrir ce qui fonctionne. »
 Quantis refuse le logiciel jetable et conçoit des systèmes robustes conçus pour durer des décennies.
 
 ## Liens Utiles
 - Site Officiel : https://quantisbf.com/
+- Quantis-Stock : https://stock.quantisbf.com/
 - Contact : contactquantisbf@gmail.com

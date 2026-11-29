@@ -15,8 +15,8 @@ document.addEventListener("DOMContentLoaded", () => {
       preloader.classList.add("fade-out");
     }
   };
-  window.addEventListener("load", () => setTimeout(hidePreloader, 350));
-  setTimeout(hidePreloader, 1200);
+  window.addEventListener("load", () => setTimeout(hidePreloader, 160));
+  setTimeout(hidePreloader, 720);
 
   // --------------------------------------------------------------------------
   // 2. MOTEURS 3D THREE.JS (ARRIÈRE-PLAN GLSL + LAB PRODUITS)
@@ -113,10 +113,30 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // --------------------------------------------------------------------------
-  // 5. SCROLL REVEAL & COMPTEURS ANIMÉS
+  // 5. CHORÉGRAPHIE SCROLL AVANCÉE (CASCADE, PARALLAXE, COMPTEURS & STORY RAIL)
   // --------------------------------------------------------------------------
+  const prefersReducedMotion =
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Attribution automatique des délais en cascade sur les grilles de cartes
+  const staggerGroups = [
+    ".loop-grid-4 > [data-reveal]",
+    ".products-grid-2 > [data-reveal]",
+    ".principles-bento > [data-reveal]",
+    ".founders-trio-grid > [data-reveal]",
+    ".horizon-timeline > [data-reveal]"
+  ];
+  staggerGroups.forEach((selector) => {
+    const items = document.querySelectorAll(selector);
+    items.forEach((el, idx) => {
+      if (!el.style.getPropertyValue("--reveal-delay")) {
+        el.style.setProperty("--reveal-delay", `${Math.min(idx * 95, 420)}ms`);
+      }
+    });
+  });
+
   const revealEls = document.querySelectorAll("[data-reveal]");
-  if ("IntersectionObserver" in window) {
+  if ("IntersectionObserver" in window && !prefersReducedMotion) {
     const revObs = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -126,12 +146,150 @@ document.addEventListener("DOMContentLoaded", () => {
           }
         });
       },
-      { threshold: 0.08, rootMargin: "0px 0px -36px 0px" }
+      { threshold: 0.08, rootMargin: "0px 0px -48px 0px" }
     );
     revealEls.forEach((el) => revObs.observe(el));
   } else {
     revealEls.forEach((el) => el.classList.add("revealed"));
   }
+
+  // Compteurs numériques animés à l'apparition au scroll ([data-countup])
+  const countUpEls = document.querySelectorAll("[data-countup]");
+  if (countUpEls.length && "IntersectionObserver" in window && !prefersReducedMotion) {
+    const animateNumber = (el) => {
+      const target = parseFloat(el.getAttribute("data-countup"));
+      if (Number.isNaN(target)) return;
+      const decimals = parseInt(el.getAttribute("data-decimals") || "0", 10);
+      const prefix = el.getAttribute("data-prefix") || "";
+      const suffix = el.getAttribute("data-suffix") || "";
+      const sep = el.getAttribute("data-sep") || ",";
+      const duration = 1250;
+      const start = performance.now();
+      const step = (now) => {
+        const prog = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - prog, 3);
+        const val = target * eased;
+        const formatted =
+          decimals > 0
+            ? val.toFixed(decimals).replace(".", sep)
+            : String(Math.round(val));
+        el.textContent = `${prefix}${formatted}${suffix}`;
+        if (prog < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    const countObs = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            animateNumber(entry.target);
+            countObs.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.25 }
+    );
+    countUpEls.forEach((el) => countObs.observe(el));
+  }
+
+  // Parallaxe fluide temps réel pilotée au scroll (Hero + Images + Profondeur)
+  const heroCopyCol = document.querySelector(".hero-copy-col");
+  const heroHudDock = document.querySelector(".hero-hud-dock");
+  const heroSectionEl = document.getElementById("hero");
+  const parallaxFrames = Array.from(
+    document.querySelectorAll(
+      ".manifesto-photo-frame, .product-thumb, .domain-media-stage"
+    )
+  ).map((frame) => ({ frame, img: frame.querySelector("img") })).filter((item) => item.img);
+  const depthCards = Array.from(document.querySelectorAll("[data-parallax-depth]"));
+
+  // Rail vertical Storyline interactif
+  const storyRail = document.getElementById("scrollStoryRail");
+  const storyDots = storyRail ? Array.from(storyRail.querySelectorAll(".scroll-story-dot")) : [];
+  const storyItems = storyDots
+    .map((dot) => {
+      const targetId = dot.getAttribute("data-target");
+      const sec = targetId ? document.getElementById(targetId) : null;
+      return sec ? { dot, sec } : null;
+    })
+    .filter(Boolean);
+
+  storyDots.forEach((dot) => {
+    dot.addEventListener("click", () => {
+      const targetId = dot.getAttribute("data-target");
+      const sec = targetId ? document.getElementById(targetId) : null;
+      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+
+  let parallaxRafPending = false;
+  function updateScrollChoreography() {
+    parallaxRafPending = false;
+    const vh = window.innerHeight || 800;
+    const sy = window.scrollY || 0;
+
+    // 1. Parallaxe douce de sortie du Hero
+    if (!prefersReducedMotion && heroSectionEl && sy < vh * 1.35) {
+      const ratio = Math.max(0, Math.min(1.2, sy / Math.max(1, vh * 0.9)));
+      if (heroCopyCol) {
+        heroCopyCol.style.transform = `translate3d(0, ${(-ratio * 42).toFixed(1)}px, 0)`;
+        heroCopyCol.style.opacity = String(Math.max(0.2, 1 - ratio * 0.58));
+      }
+      if (heroHudDock) {
+        heroHudDock.style.transform = `translate3d(0, ${(-ratio * 22).toFixed(1)}px, 0)`;
+      }
+    }
+
+    // 2. Parallaxe fenêtre sur les images de vitrine
+    if (!prefersReducedMotion) {
+      for (let i = 0; i < parallaxFrames.length; i++) {
+        const { frame, img } = parallaxFrames[i];
+        const rect = frame.getBoundingClientRect();
+        if (rect.bottom < -120 || rect.top > vh + 120) continue;
+        const centerOffset = (rect.top + rect.height * 0.5 - vh * 0.5) / vh;
+        const py = Math.max(-24, Math.min(24, centerOffset * -32));
+        img.style.setProperty("--scroll-py", `${py.toFixed(1)}px`);
+      }
+
+      for (let i = 0; i < depthCards.length; i++) {
+        const el = depthCards[i];
+        const rect = el.getBoundingClientRect();
+        if (rect.bottom < -120 || rect.top > vh + 120) continue;
+        const strength = parseFloat(el.getAttribute("data-parallax-depth")) || 18;
+        const centerOffset = (rect.top + rect.height * 0.5 - vh * 0.5) / vh;
+        const shift = Math.max(-strength, Math.min(strength, centerOffset * strength * 1.4));
+        el.style.setProperty("--scroll-shift", `${shift.toFixed(1)}px`);
+      }
+    }
+
+    // 3. Synchronisation du Rail Storyline & contraste adaptatif bande sombre/claire
+    if (storyItems.length && storyRail) {
+      const midY = sy + vh * 0.42;
+      let activeItem = storyItems[0];
+      for (let i = 0; i < storyItems.length; i++) {
+        if (storyItems[i].sec.offsetTop <= midY) {
+          activeItem = storyItems[i];
+        }
+      }
+      storyItems.forEach((item) => {
+        const isAct = item === activeItem;
+        item.dot.classList.toggle("active", isAct);
+        item.dot.setAttribute("aria-current", isAct ? "true" : "false");
+      });
+      const isLightBand = !activeItem.sec.classList.contains("band-royal");
+      storyRail.classList.toggle("is-light-band", isLightBand);
+    }
+  }
+
+  function scheduleParallaxFrame() {
+    if (!parallaxRafPending) {
+      parallaxRafPending = true;
+      requestAnimationFrame(updateScrollChoreography);
+    }
+  }
+  window.addEventListener("scroll", scheduleParallaxFrame, { passive: true });
+  window.addEventListener("resize", scheduleParallaxFrame, { passive: true });
+  updateScrollChoreography();
 
   // Spotlight radial tracking sur cartes premium
   document.querySelectorAll("[data-spotlight]").forEach((card) => {
@@ -156,7 +314,7 @@ document.addEventListener("DOMContentLoaded", () => {
       badge: "OFFLINE-FIRST · FLUTTER, KOTLIN & SWIFT",
       title: "Applications Mobiles Terrain & Terminaux POS",
       desc: "Propulse Quantis-Stock mobile et Quantis-Phone (Linphone SDK Android Kotlin & iOS Swift/CallKit). Fonctionnement garanti même lors des coupures réseau grâce au stockage SQLite Drift et à la synchronisation différentielle.",
-      img: "img_service_mobile.jpg",
+      img: "img_service_mobile_v2.jpg",
       specs: [
         { val: "100 %", label: "Opérationnel hors-ligne via SQLite Drift" },
         { val: "60 FPS", label: "Rendu natif Flutter, Kotlin & Swift" }
@@ -174,7 +332,7 @@ document.addEventListener("DOMContentLoaded", () => {
       badge: "Quantis-Stock Engine · JAVA 21 & FLUTTER",
       title: "Progiciels de Gestion & Postes d'Opérations",
       desc: "Cœur de Quantis-Stock : gestion commerciale multi-dépôts, caisse POS tactile, inventaires avec calcul d'écarts, facturation séquentielle FCFA / TVA 18 % (IFU & RCCM) et suivi strict des créances.",
-      img: "img_service_desktop.jpg",
+      img: "img_service_desktop_v2.jpg",
       specs: [
         { val: "5 Rôles", label: "Contrôle d'accès RBAC & journal d'audit immuable" },
         { val: "Multi-OS", label: "Exécution fluide Linux, Windows, macOS & Web" }
@@ -189,20 +347,20 @@ document.addEventListener("DOMContentLoaded", () => {
     web: {
       index: "03 / 06",
       category: "PLATEFORMES WEB & APIS",
-      badge: "WEBRTC · REST API · ARCHITECTURE SOUVERAINE",
-      title: "Portails Web, Client SIP.js & Microservices",
-      desc: "Conception d'APIs robustes et d'interfaces web temps réel : provisioning dynamique des comptes, portails métiers haute disponibilité et client WebRTC SIP.js sans plugin directement dans le navigateur.",
-      img: "img_service_web.jpg",
+      badge: "WEBRTC · JUMEAUX 3D · NEXT.JS & APIS",
+      title: "Portails SaaS, Expériences 3D & Microservices",
+      desc: "Conception d'APIs robustes et de plateformes web immersives : propulse Quantis Atrium (Next.js, Drizzle ORM, visite 360° & Three.js) ainsi que le client WebRTC SIP.js sans plugin.",
+      img: "img_service_web_v2.jpg",
       specs: [
-        { val: "TLS / WSS", label: "Chiffrement de transport web & signalisation SIP" },
-        { val: "Docker", label: "Déploiement reproductible sur site ou cloud" }
+        { val: "TLS / WSS", label: "Chiffrement web, API REST v1 & signalisation SIP" },
+        { val: "Docker", label: "Déploiement reproductible multi-tenants & RLS" }
       ],
       deliverables: [
-        "APIs FastAPI & Spring Boot avec authentification JWT",
-        "Terminaison Nginx HTTPS/WebSocket & optimisation SEO",
-        "Supervision Redis Pub/Sub des événements temps réel"
+        "Plateformes SaaS isolées (Next.js, PostgreSQL RLS, APIs REST)",
+        "Intégrations WebRTC, SIP.js & visualiseurs 3D / 360°",
+        "Terminaison Nginx HTTPS/WSS & supervision temps réel"
       ],
-      tags: ["SIP.js", "WebRTC", "Spring Boot", "FastAPI", "Nginx", "PostgreSQL"]
+      tags: ["Next.js", "Three.js", "SIP.js", "Spring Boot", "FastAPI", "PostgreSQL"]
     },
     network: {
       index: "04 / 06",
@@ -210,7 +368,7 @@ document.addEventListener("DOMContentLoaded", () => {
       badge: "Quantis-Phone · ASTERISK PJSIP & ZERO-TRUST",
       title: "Communications Unifiées VoIP & Cœurs Réseau",
       desc: "Propulse Quantis-Phone : standard téléphonique Asterisk 20+ (PJSIP), visioconférence multi-participants LiveKit SFU, traversée NAT symétrique coturn et segmentation VLAN sécurisée.",
-      img: "img_service_network.jpg",
+      img: "img_service_network_v2.jpg",
       specs: [
         { val: "Opus HD", label: "Audio adaptatif 48 kHz (6 à 510 kbps) + VP8/H.264" },
         { val: "SRTP / TLS", label: "Signalisation & flux médias chiffrés de bout en bout" }
@@ -228,7 +386,7 @@ document.addEventListener("DOMContentLoaded", () => {
       badge: "CERTIFICATION · FIBRE OPTIQUE & RACKS",
       title: "Câblage Structuré & Baies de Brassage",
       desc: "Déploiement physique d'excellence pour supporter vos serveurs Quantis-Stock locaux, vos téléphones VoIP Quantis-Phone et vos postes IA : baies organisées, Cat6A blindé et fibre optique.",
-      img: "img_service_cabling.jpg",
+      img: "img_service_cabling_v2.jpg",
       specs: [
         { val: "100 %", label: "Liaisons testées et étiquetées selon normes TIA/EIA" },
         { val: "On-Prem", label: "Hébergement local fiable pour zéro coupure LAN" }
@@ -246,7 +404,7 @@ document.addEventListener("DOMContentLoaded", () => {
       badge: "Quantis-IA · OPENJARVIS & Quantis Voice",
       title: "Agents Autonomes Local-First & Pilotage Vocal",
       desc: "Moteur Quantis-IA basé sur OpenJarvis : vos assistants et analyses tournent en priorité sur vos propres machines via Ollama et Python/Rust, avec réveil vocal par double-clap intégré directement à Quantis-Stock.",
-      img: "img_service_ai.jpg",
+      img: "img_service_ai_v2.jpg",
       specs: [
         { val: "88,7 %", label: "Requêtes traitées localement sans dépendance cloud" },
         { val: "8 Agents", label: "Orchestration outils, recherche docs & Quantis Voice" }
@@ -354,8 +512,6 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   const DOMAIN_CYCLE_MS = 4000;
-  const prefersReducedMotion =
-    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let domainAutoEnabled = !prefersReducedMotion;
   let domainVisible = false;
   let domainHoverPaused = false;
