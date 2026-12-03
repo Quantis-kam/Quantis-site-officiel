@@ -2669,6 +2669,11 @@
     let perfAcc = 0;
     let perfN = 0;
     let qualityLevel = 0;
+    let slowWindows = 0;
+    // Pendant un scroll (surtout natif sur mobile), le navigateur ralentit
+    // requestAnimationFrame : ces images ne reflètent pas la puissance réelle.
+    let lastScrollMs = 0;
+    window.addEventListener("scroll", () => { lastScrollMs = performance.now(); }, { passive: true });
     const maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     function applyQuality() {
       const ratios = [maxPixelRatio, Math.min(maxPixelRatio, 1.5), 1, 0.85];
@@ -2698,16 +2703,25 @@
       const dt = Math.min(rawDt, 0.05);
 
       // Qualité adaptative : si la machine peine (> 24 ms / image), on allège
-      if (rawDt < 0.5 && !document.hidden) {
+      const scrolling = performance.now() - lastScrollMs < 800;
+      if (scrolling || isDragging) {
+        perfAcc = 0;
+        perfN = 0;
+      } else if (rawDt < 0.1 && !document.hidden) {
         perfAcc += rawDt;
         perfN++;
-        if (perfN >= 30) {
+        if (perfN >= 45) {
           const avg = perfAcc / perfN;
           perfAcc = 0;
           perfN = 0;
-          if (avg > 0.024 && qualityLevel < 3) {
-            // Machine très lente : on saute directement deux paliers
-            qualityLevel = Math.min(3, qualityLevel + (avg > 0.06 ? 2 : 1));
+          // On n'allège qu'après deux mesures lentes consécutives, un palier
+          // à la fois, sans descendre sous la résolution native (1×) sauf
+          // si la machine reste vraiment à la peine.
+          slowWindows = avg > 0.028 ? slowWindows + 1 : 0;
+          const floor = avg > 0.05 ? 3 : 2;
+          if (slowWindows >= 2 && qualityLevel < floor) {
+            slowWindows = 0;
+            qualityLevel++;
             applyQuality();
           }
         }
