@@ -29,55 +29,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // --------------------------------------------------------------------------
-  // 3. NAVBAR, SCROLL PROGRESS & SCROLLSPY
+  // 3. NAVBAR, PROGRESSION & SCROLLSPY → gérés par js/quantis-motion.js
   // --------------------------------------------------------------------------
-  const navbar = document.getElementById("navbar");
-  const progressBar = document.getElementById("scrollProgressBar");
-  const navLinks = Array.from(document.querySelectorAll(".nav-link[href^='#']"));
-  const trackedSections = navLinks
-    .map((link) => {
-      const id = link.getAttribute("href").slice(1);
-      return { link, el: document.getElementById(id) };
-    })
-    .filter((item) => item.el);
-
-  function onScrollUI() {
-    const sy = window.scrollY;
-    if (navbar) navbar.classList.toggle("scrolled", sy > 32);
-
-    if (progressBar) {
-      const maxScroll = Math.max(
-        1,
-        document.documentElement.scrollHeight - window.innerHeight
-      );
-      const ratio = Math.min(1, Math.max(0, sy / maxScroll));
-      progressBar.style.transform = `scaleX(${ratio})`;
-    }
-
-    const triggerY = sy + window.innerHeight * 0.35;
-    let activeLink = null;
-    for (const item of trackedSections) {
-      if (item.el.offsetTop <= triggerY) {
-        activeLink = item.link;
-      }
-    }
-    navLinks.forEach((l) => l.classList.toggle("active", l === activeLink));
-
-    // Progression de la timeline Horizon 2040+
-    const timelineEl = document.getElementById("horizonTimeline");
-    const timelineFill = document.getElementById("timelineProgressFill");
-    if (timelineEl && timelineFill) {
-      const rect = timelineEl.getBoundingClientRect();
-      const vh = window.innerHeight;
-      const pct = Math.max(
-        0,
-        Math.min(1, (vh * 0.65 - rect.top) / Math.max(1, rect.height))
-      );
-      timelineFill.style.transform = `scaleY(${pct})`;
-    }
-  }
-  window.addEventListener("scroll", onScrollUI, { passive: true });
-  onScrollUI();
 
   // --------------------------------------------------------------------------
   // 4. DRAWER MOBILE ACCESSIBLE
@@ -92,6 +45,8 @@ document.addEventListener("DOMContentLoaded", () => {
     mobileDrawer.setAttribute("aria-hidden", String(!open));
     mobileToggle.setAttribute("aria-expanded", String(open));
     document.body.style.overflow = open ? "hidden" : "";
+    document.documentElement.classList.toggle("drawer-open", open);
+    if (window.QuantisMotion) window.QuantisMotion.lock(open);
   }
 
   if (mobileToggle && mobileDrawer) {
@@ -113,196 +68,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // --------------------------------------------------------------------------
-  // 5. CHORÉGRAPHIE SCROLL AVANCÉE (CASCADE, PARALLAXE, COMPTEURS & STORY RAIL)
+  // 5. SCROLL, RÉVÉLATIONS, PARALLAXE & MICRO-INTERACTIONS → js/quantis-motion.js
   // --------------------------------------------------------------------------
   const prefersReducedMotion =
     window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  // Attribution automatique des délais en cascade sur les grilles de cartes
-  const staggerGroups = [
-    ".loop-grid-4 > [data-reveal]",
-    ".products-grid-2 > [data-reveal]",
-    ".principles-bento > [data-reveal]",
-    ".founders-trio-grid > [data-reveal]",
-    ".horizon-timeline > [data-reveal]"
-  ];
-  staggerGroups.forEach((selector) => {
-    const items = document.querySelectorAll(selector);
-    items.forEach((el, idx) => {
-      if (!el.style.getPropertyValue("--reveal-delay")) {
-        el.style.setProperty("--reveal-delay", `${Math.min(idx * 95, 420)}ms`);
-      }
-    });
-  });
-
-  const revealEls = document.querySelectorAll("[data-reveal]");
-  if ("IntersectionObserver" in window && !prefersReducedMotion) {
-    const revObs = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("revealed");
-            revObs.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.08, rootMargin: "0px 0px -48px 0px" }
-    );
-    revealEls.forEach((el) => revObs.observe(el));
-  } else {
-    revealEls.forEach((el) => el.classList.add("revealed"));
-  }
-
-  // Compteurs numériques animés à l'apparition au scroll ([data-countup])
-  const countUpEls = document.querySelectorAll("[data-countup]");
-  if (countUpEls.length && "IntersectionObserver" in window && !prefersReducedMotion) {
-    const animateNumber = (el) => {
-      const target = parseFloat(el.getAttribute("data-countup"));
-      if (Number.isNaN(target)) return;
-      const decimals = parseInt(el.getAttribute("data-decimals") || "0", 10);
-      const prefix = el.getAttribute("data-prefix") || "";
-      const suffix = el.getAttribute("data-suffix") || "";
-      const sep = el.getAttribute("data-sep") || ",";
-      const duration = 1250;
-      const start = performance.now();
-      const step = (now) => {
-        const prog = Math.min(1, (now - start) / duration);
-        const eased = 1 - Math.pow(1 - prog, 3);
-        const val = target * eased;
-        const formatted =
-          decimals > 0
-            ? val.toFixed(decimals).replace(".", sep)
-            : String(Math.round(val));
-        el.textContent = `${prefix}${formatted}${suffix}`;
-        if (prog < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    };
-    const countObs = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            animateNumber(entry.target);
-            countObs.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.25 }
-    );
-    countUpEls.forEach((el) => countObs.observe(el));
-  }
-
-  // Parallaxe fluide temps réel pilotée au scroll (Hero + Images + Profondeur)
-  const heroCopyCol = document.querySelector(".hero-copy-col");
-  const heroHudDock = document.querySelector(".hero-hud-dock");
-  const heroSectionEl = document.getElementById("hero");
-  const parallaxFrames = Array.from(
-    document.querySelectorAll(
-      ".manifesto-photo-frame, .product-thumb, .domain-media-stage"
-    )
-  ).map((frame) => ({ frame, img: frame.querySelector("img") })).filter((item) => item.img);
-  const depthCards = Array.from(document.querySelectorAll("[data-parallax-depth]"));
-
-  // Rail vertical Storyline interactif
-  const storyRail = document.getElementById("scrollStoryRail");
-  const storyDots = storyRail ? Array.from(storyRail.querySelectorAll(".scroll-story-dot")) : [];
-  const storyItems = storyDots
-    .map((dot) => {
-      const targetId = dot.getAttribute("data-target");
-      const sec = targetId ? document.getElementById(targetId) : null;
-      return sec ? { dot, sec } : null;
-    })
-    .filter(Boolean);
-
-  storyDots.forEach((dot) => {
-    dot.addEventListener("click", () => {
-      const targetId = dot.getAttribute("data-target");
-      const sec = targetId ? document.getElementById(targetId) : null;
-      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  });
-
-  let parallaxRafPending = false;
-  function updateScrollChoreography() {
-    parallaxRafPending = false;
-    const vh = window.innerHeight || 800;
-    const sy = window.scrollY || 0;
-
-    // 1. Parallaxe douce de sortie du Hero
-    if (!prefersReducedMotion && heroSectionEl && sy < vh * 1.35) {
-      const ratio = Math.max(0, Math.min(1.2, sy / Math.max(1, vh * 0.9)));
-      if (heroCopyCol) {
-        heroCopyCol.style.transform = `translate3d(0, ${(-ratio * 42).toFixed(1)}px, 0)`;
-        heroCopyCol.style.opacity = String(Math.max(0.2, 1 - ratio * 0.58));
-      }
-      if (heroHudDock) {
-        heroHudDock.style.transform = `translate3d(0, ${(-ratio * 22).toFixed(1)}px, 0)`;
-      }
-    }
-
-    // 2. Parallaxe fenêtre sur les images de vitrine
-    if (!prefersReducedMotion) {
-      for (let i = 0; i < parallaxFrames.length; i++) {
-        const { frame, img } = parallaxFrames[i];
-        const rect = frame.getBoundingClientRect();
-        if (rect.bottom < -120 || rect.top > vh + 120) continue;
-        const centerOffset = (rect.top + rect.height * 0.5 - vh * 0.5) / vh;
-        const py = Math.max(-24, Math.min(24, centerOffset * -32));
-        img.style.setProperty("--scroll-py", `${py.toFixed(1)}px`);
-      }
-
-      for (let i = 0; i < depthCards.length; i++) {
-        const el = depthCards[i];
-        const rect = el.getBoundingClientRect();
-        if (rect.bottom < -120 || rect.top > vh + 120) continue;
-        const strength = parseFloat(el.getAttribute("data-parallax-depth")) || 18;
-        const centerOffset = (rect.top + rect.height * 0.5 - vh * 0.5) / vh;
-        const shift = Math.max(-strength, Math.min(strength, centerOffset * strength * 1.4));
-        el.style.setProperty("--scroll-shift", `${shift.toFixed(1)}px`);
-      }
-    }
-
-    // 3. Synchronisation du Rail Storyline & contraste adaptatif bande sombre/claire
-    if (storyItems.length && storyRail) {
-      const midY = sy + vh * 0.42;
-      let activeItem = storyItems[0];
-      for (let i = 0; i < storyItems.length; i++) {
-        if (storyItems[i].sec.offsetTop <= midY) {
-          activeItem = storyItems[i];
-        }
-      }
-      storyItems.forEach((item) => {
-        const isAct = item === activeItem;
-        item.dot.classList.toggle("active", isAct);
-        item.dot.setAttribute("aria-current", isAct ? "true" : "false");
-      });
-      const isLightBand = !activeItem.sec.classList.contains("band-royal");
-      storyRail.classList.toggle("is-light-band", isLightBand);
-    }
-  }
-
-  function scheduleParallaxFrame() {
-    if (!parallaxRafPending) {
-      parallaxRafPending = true;
-      requestAnimationFrame(updateScrollChoreography);
-    }
-  }
-  window.addEventListener("scroll", scheduleParallaxFrame, { passive: true });
-  window.addEventListener("resize", scheduleParallaxFrame, { passive: true });
-  updateScrollChoreography();
-
-  // Spotlight radial tracking sur cartes premium
-  document.querySelectorAll("[data-spotlight]").forEach((card) => {
-    card.addEventListener(
-      "mousemove",
-      (e) => {
-        const rect = card.getBoundingClientRect();
-        card.style.setProperty("--mx", `${e.clientX - rect.left}px`);
-        card.style.setProperty("--my", `${e.clientY - rect.top}px`);
-      },
-      { passive: true }
-    );
-  });
 
   // --------------------------------------------------------------------------
   // 6. SHOWCASE DES 6 DOMAINES D'INGÉNIERIE
@@ -1026,4 +795,74 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     }
   }
+
+  // --------------------------------------------------------------------------
+  // 9. PRÉ-REMPLISSAGE DU CONTACT DEPUIS UN PRODUIT (cartes, atelier 3D…)
+  // --------------------------------------------------------------------------
+  const productNames = {
+    stock: "Quantis-Stock",
+    ia: "Quantis-IA",
+    phone: "Quantis-Phone",
+    atrium: "Quantis Atrium"
+  };
+  const messageField = document.getElementById("message");
+  if (messageField) {
+    // Dès que le visiteur écrit lui-même, on ne remplace plus son texte
+    messageField.addEventListener("input", () => {
+      delete messageField.dataset.prefilled;
+    });
+  }
+
+  function prefillContact({ product, message } = {}) {
+    const name = productNames[product];
+    const chip = name
+      ? Array.from(topicChips).find((c) => c.textContent.trim() === name)
+      : null;
+    topicChips.forEach((c) => c.classList.toggle("active", c === chip));
+    if (sujetInput && chip) sujetInput.value = chip.getAttribute("data-topic") || name;
+
+    if (messageField) {
+      const text =
+        message ||
+        (name
+          ? `Bonjour, je souhaite une démonstration de ${name} pour mon organisation.\n\nSecteur d'activité : \nNombre d'utilisateurs / de sites : \nDélai souhaité : `
+          : "");
+      if (text && (!messageField.value.trim() || messageField.dataset.prefilled === "1")) {
+        messageField.value = text;
+        messageField.dataset.prefilled = "1";
+      }
+    }
+
+    // Si un brief a déjà été préparé, on réaffiche le formulaire
+    if (contactForm && contactSuccessPanel && !contactSuccessPanel.hidden) {
+      contactSuccessPanel.hidden = true;
+      contactForm.style.display = "flex";
+    }
+
+    const contactSection = document.getElementById("contact");
+    if (contactSection) {
+      if (window.QuantisMotion) window.QuantisMotion.scrollTo(contactSection);
+      else contactSection.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth" });
+      const shell = contactSection.querySelector(".contact-shell");
+      setTimeout(() => {
+        const nom = document.getElementById("nom");
+        const target = nom && !nom.value.trim() ? nom : messageField;
+        if (target) target.focus({ preventScroll: true });
+        if (shell) {
+          shell.classList.remove("is-prefilled");
+          void shell.offsetWidth;
+          shell.classList.add("is-prefilled");
+        }
+      }, prefersReducedMotion ? 0 : 1250);
+    }
+  }
+  window.QuantisContact = { prefill: prefillContact };
+
+  // Tout lien portant data-contact-product (« Déployer », etc.) pré-remplit le brief
+  document.addEventListener("click", (e) => {
+    const trigger = e.target.closest ? e.target.closest("[data-contact-product]") : null;
+    if (!trigger) return;
+    e.preventDefault();
+    prefillContact({ product: trigger.getAttribute("data-contact-product") });
+  });
 });

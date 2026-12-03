@@ -847,6 +847,32 @@
       { id: "horizon", state: 4.0 }
     ];
 
+    // Ancres mesurées une seule fois (et au redimensionnement) : aucune lecture
+    // de layout pendant le défilement
+    let cachedAnchors = [];
+    function measureAnchors() {
+      cachedAnchors = sceneAnchorsConfig
+        .map((cfg) => {
+          const el = document.getElementById(cfg.id);
+          return el ? { y: el.offsetTop, h: el.offsetHeight, state: cfg.state, id: cfg.id } : null;
+        })
+        .filter(Boolean);
+    }
+    measureAnchors();
+    window.addEventListener("load", measureAnchors);
+    if ("ResizeObserver" in window) {
+      let roQueued = false;
+      new ResizeObserver(() => {
+        if (roQueued) return;
+        roQueued = true;
+        requestAnimationFrame(() => {
+          roQueued = false;
+          measureAnchors();
+          updateScrollTargets();
+        });
+      }).observe(document.body);
+    }
+
     function updateScrollTargets() {
       const sy = window.scrollY;
       const dy = sy - lastScrollY;
@@ -861,12 +887,7 @@
       }
 
       const focusY = sy + window.innerHeight * 0.45;
-      const anchors = sceneAnchorsConfig
-        .map((cfg) => {
-          const el = document.getElementById(cfg.id);
-          return el ? { y: el.offsetTop, h: el.offsetHeight, state: cfg.state, id: cfg.id } : null;
-        })
-        .filter(Boolean);
+      const anchors = cachedAnchors;
 
       if (anchors.length >= 2) {
         const last = anchors[anchors.length - 1];
@@ -925,6 +946,7 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mob ? 1.5 : 2));
       renderer.setSize(w, h);
       particleShaderMat.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+      measureAnchors();
       updateScrollTargets();
     }
     window.addEventListener("resize", onResize);
@@ -934,21 +956,27 @@
     // ------------------------------------------------------------------------
     const clock = new THREE.Clock();
     let rafId = null;
+    let lastElapsed = 0;
 
     function animate() {
       rafId = requestAnimationFrame(animate);
-      const t = clock.getElapsedTime() * (prefersReducedMotion ? 0.3 : 1.0);
+      const elapsed = clock.getElapsedTime();
+      const dt = Math.min(0.1, Math.max(0.001, elapsed - lastElapsed));
+      lastElapsed = elapsed;
+      const f60 = dt * 60; // 1.0 à 60 Hz : lissages identiques sur écrans 120/144 Hz
+      const k = (factor) => 1 - Math.pow(1 - factor, f60);
+      const t = elapsed * (prefersReducedMotion ? 0.3 : 1.0);
 
-      mouse.x += (mouse.tx - mouse.x) * 0.065;
-      mouse.y += (mouse.ty - mouse.y) * 0.065;
-      currentState += (targetState - currentState) * 0.055;
+      mouse.x += (mouse.tx - mouse.x) * k(0.065);
+      mouse.y += (mouse.ty - mouse.y) * k(0.065);
+      currentState += (targetState - currentState) * k(0.06);
 
       // Inertie fluide après un glissement souris
       if (!isDraggingHero) {
-        dragRotationY += dragVelY;
-        dragRotationX += dragVelX;
-        dragVelY *= 0.93;
-        dragVelX *= 0.93;
+        dragRotationY += dragVelY * f60;
+        dragRotationX += dragVelX * f60;
+        dragVelY *= Math.pow(0.93, f60);
+        dragVelX *= Math.pow(0.93, f60);
       }
 
       constLines.rotation.z = t * 0.015;
@@ -960,8 +988,8 @@
       // Centrage dégagé directement dans la fenêtre 3D ouverte du Hero
       const targetCoreX = mob ? 0 : Math.min(10.6, camera.aspect * 5.65) - currentState * 14.0;
       const targetCoreY = mob ? 2.2 : 0.9 + Math.sin(t * 0.92) * 0.42;
-      coreGroup.position.x += (targetCoreX - coreGroup.position.x) * 0.085;
-      coreGroup.position.y += (targetCoreY - coreGroup.position.y) * 0.085;
+      coreGroup.position.x += (targetCoreX - coreGroup.position.x) * k(0.085);
+      coreGroup.position.y += (targetCoreY - coreGroup.position.y) * k(0.085);
       coreGroup.position.z = -currentState * 10.0;
 
       const scaleFactor = (mob ? 0.66 : 1.02) * (0.45 + 0.55 * heroFade);
@@ -1002,7 +1030,7 @@
         });
 
         pulses.forEach((p) => {
-          p.offset = (p.offset + p.speed * 0.022) % 1;
+          p.offset = (p.offset + p.speed * 0.022 * f60) % 1;
           const pt = p.curve.getPointAt(p.offset);
           p.mesh.position.copy(pt);
         });
@@ -1013,8 +1041,8 @@
       particleShaderMat.uniforms.uState.value = currentState;
 
       // Amortissement fluide de l'inertie de scroll pour l'effet cinétique 3D
-      rawScrollVel *= 0.86;
-      smoothScrollVel += (rawScrollVel - smoothScrollVel) * 0.14;
+      rawScrollVel *= Math.pow(0.86, f60);
+      smoothScrollVel += (rawScrollVel - smoothScrollVel) * k(0.14);
       if (Math.abs(smoothScrollVel) < 0.0005) smoothScrollVel = 0;
       particleShaderMat.uniforms.uScrollVel.value = prefersReducedMotion ? 0 : smoothScrollVel;
 
@@ -1030,10 +1058,10 @@
       const targetSysY = mob ? 0.8 : inHeroManualShowcase ? 0.6 : 0;
       const targetSysScale = inHeroManualShowcase ? 0.84 : 1.0;
 
-      particleSystem.position.x += (targetSysX - particleSystem.position.x) * 0.07;
-      particleSystem.position.y += (targetSysY - particleSystem.position.y) * 0.07;
+      particleSystem.position.x += (targetSysX - particleSystem.position.x) * k(0.07);
+      particleSystem.position.y += (targetSysY - particleSystem.position.y) * k(0.07);
       particleSystem.scale.setScalar(
-        particleSystem.scale.x + (targetSysScale - particleSystem.scale.x) * 0.07
+        particleSystem.scale.x + (targetSysScale - particleSystem.scale.x) * k(0.07)
       );
 
       const freeOrbitSpin = t * 0.16 * (1.0 - qFocus * 0.92);
@@ -1048,12 +1076,16 @@
 
       const baseCamZ = window.innerWidth < 768 ? 54 : 42;
       const targetCamZ = baseCamZ - Math.abs(smoothScrollVel) * 2.8;
-      camera.position.x += (mouse.x * 1.45 - camera.position.x) * 0.045;
-      camera.position.y += (mouse.y * 0.95 - smoothScrollVel * 1.35 - camera.position.y) * 0.045;
-      camera.position.z += (targetCamZ - camera.position.z) * 0.06;
+      camera.position.x += (mouse.x * 1.45 - camera.position.x) * k(0.045);
+      camera.position.y += (mouse.y * 0.95 - smoothScrollVel * 1.35 - camera.position.y) * k(0.045);
+      camera.position.z += (targetCamZ - camera.position.z) * k(0.06);
       camera.lookAt(0, 0, 0);
 
-      renderer.render(scene, camera);
+      // Inutile de dessiner quand seules des bandes opaques couvrent l'écran
+      const motion = window.QuantisMotion;
+      if (!motion || motion.stageVisible) {
+        renderer.render(scene, camera);
+      }
     }
 
     animate();

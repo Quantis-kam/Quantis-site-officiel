@@ -43,24 +43,61 @@
     renderer.setSize(initSize.w, initSize.h);
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    const isSmallScreen = window.innerWidth < 768;
 
     const scene = new THREE.Scene();
+
+    // ------------------------------------------------------------------------
+    // ENVIRONNEMENT STUDIO HDR PROCÉDURAL (reflets réalistes métal / verre)
+    // Boîte à lumière virtuelle : softbox zénithale, réflecteurs froid & chaud
+    // ------------------------------------------------------------------------
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.add(
+        new THREE.Mesh(
+          new THREE.BoxGeometry(24, 24, 24),
+          new THREE.MeshBasicMaterial({ color: 0x0d1650, side: THREE.BackSide })
+        )
+      );
+      const addSoftbox = (w, h, pos, hex, power) => {
+        const m = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, h),
+          new THREE.MeshBasicMaterial({
+            color: new THREE.Color(hex).multiplyScalar(power),
+            side: THREE.DoubleSide
+          })
+        );
+        m.position.set(pos[0], pos[1], pos[2]);
+        m.lookAt(0, 0, 0);
+        envScene.add(m);
+      };
+      addSoftbox(9, 5, [0, 10, 3], 0xffffff, 3.2); // softbox zénithale
+      addSoftbox(4, 7, [-10, 2.5, 3], 0x8ea4ff, 1.7); // réflecteur bleu froid
+      addSoftbox(4, 7, [10, 2.5, -2], 0xffd27a, 2.0); // réflecteur or chaud
+      addSoftbox(12, 2.2, [0, 1.2, -10], 0xffffff, 0.9); // bandeau de fond
+      addSoftbox(10, 1.4, [0, -6, 6], 0x3146c2, 0.6); // rebond sol
+      scene.environment = pmrem.fromScene(envScene, 0.035).texture;
+      pmrem.dispose();
+    } catch (envErr) {
+      /* environnement facultatif */
+    }
     const camera = new THREE.PerspectiveCamera(38, initSize.w / initSize.h, 0.1, 100);
 
     // ------------------------------------------------------------------------
     // ÉCLAIRAGE STUDIO ARCHITECTURAL AVEC OMBRES DOUCES PBR
     // ------------------------------------------------------------------------
-    const hemiLight = new THREE.HemisphereLight(0xf6f8ff, 0x121b54, 0.92);
+    const hemiLight = new THREE.HemisphereLight(0xf6f8ff, 0x121b54, 0.58);
     scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(0xfff9ee, 1.85);
     keyLight.position.set(6.5, 11.5, 7.5);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = 1024;
-    keyLight.shadow.mapSize.height = 1024;
+    keyLight.shadow.mapSize.width = isSmallScreen ? 1024 : 2048;
+    keyLight.shadow.mapSize.height = isSmallScreen ? 1024 : 2048;
     keyLight.shadow.camera.near = 2;
     keyLight.shadow.camera.far = 28;
     keyLight.shadow.camera.left = -5.5;
@@ -88,9 +125,9 @@
     const baseDisk = new THREE.Mesh(
       new THREE.CylinderGeometry(3.62, 3.78, 0.22, 72),
       new THREE.MeshStandardMaterial({
-        color: 0x0b1240,
-        metalness: 0.62,
-        roughness: 0.34
+        color: 0x0a1038,
+        metalness: 0.55,
+        roughness: 0.2
       })
     );
     baseDisk.receiveShadow = true;
@@ -119,6 +156,97 @@
     outerRing.position.y = -0.08;
     plinthGroup.add(outerRing);
     stageRoot.add(plinthGroup);
+
+    // ------------------------------------------------------------------------
+    // ATMOSPHÈRE : halo au sol, faisceau zénithal, poussière en suspension,
+    // anneau de balayage lors des changements de produit
+    // ------------------------------------------------------------------------
+    function radialTexture(inner, outer) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 256;
+      const g = c.getContext("2d");
+      const grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+      grd.addColorStop(0, inner);
+      grd.addColorStop(1, outer);
+      g.fillStyle = grd;
+      g.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const floorGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(11, 11),
+      new THREE.MeshBasicMaterial({
+        map: radialTexture("rgba(90,118,255,0.55)", "rgba(90,118,255,0)"),
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      })
+    );
+    floorGlow.rotation.x = -Math.PI / 2;
+    floorGlow.position.y = -1.86;
+    stageRoot.add(floorGlow);
+
+    const beamCanvas = document.createElement("canvas");
+    beamCanvas.width = 4;
+    beamCanvas.height = 256;
+    const beamCtx = beamCanvas.getContext("2d");
+    const beamGrd = beamCtx.createLinearGradient(0, 0, 0, 256);
+    beamGrd.addColorStop(0, "rgba(255,255,255,0.9)");
+    beamGrd.addColorStop(1, "rgba(255,255,255,0)");
+    beamCtx.fillStyle = beamGrd;
+    beamCtx.fillRect(0, 0, 4, 256);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xffe7a8,
+      alphaMap: new THREE.CanvasTexture(beamCanvas),
+      transparent: true,
+      opacity: 0.075,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const lightBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 3.9, 7.5, 48, 1, true), beamMat);
+    lightBeam.position.y = 2.1;
+    scene.add(lightBeam);
+
+    const DUST = isSmallScreen ? 140 : 260;
+    const dustPos = new Float32Array(DUST * 3);
+    const dustSeed = new Float32Array(DUST);
+    for (let i = 0; i < DUST; i++) {
+      const r = Math.sqrt(Math.random()) * 3.9;
+      const a = Math.random() * Math.PI * 2;
+      dustPos[i * 3] = Math.cos(a) * r;
+      dustPos[i * 3 + 1] = -1.4 + Math.random() * 5.2;
+      dustPos[i * 3 + 2] = Math.sin(a) * r;
+      dustSeed[i] = Math.random() * 100;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+    const dustMat = new THREE.PointsMaterial({
+      size: 0.045,
+      map: radialTexture("rgba(255,240,200,1)", "rgba(255,240,200,0)"),
+      color: 0xffe9b8,
+      transparent: true,
+      opacity: 0.6,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      sizeAttenuation: true
+    });
+    const dust = new THREE.Points(dustGeo, dustMat);
+    scene.add(dust);
+
+    const sweepMat = new THREE.MeshBasicMaterial({
+      color: 0xe6c15a,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    const sweepRing = new THREE.Mesh(new THREE.RingGeometry(0.96, 1.0, 96), sweepMat);
+    sweepRing.rotation.x = -Math.PI / 2;
+    sweepRing.position.y = -1.49;
+    stageRoot.add(sweepRing);
+    let sweepT = 1;
 
     // Utilitaires de textures procédurales ultra-réalistes
     function enableShadows(obj, cast, receive) {
@@ -1909,8 +2037,8 @@
       lastPtr.y = e.clientY;
     });
     canvas.addEventListener("dblclick", () => {
-      targetRotY = activeModelKey === "phone" ? -0.18 : -0.34;
-      targetRotX = 0.28;
+      targetRotY = nearestAngle(defaultRotY(activeModelKey), currentRotY);
+      targetRotX = defaultRotX(activeModelKey);
       targetCamZ = baseCamZ;
       dragVelX = 0;
       dragVelY = 0;
@@ -1982,13 +2110,26 @@
       }
     };
 
+    // Angle équivalent le plus proche (évite de « dérouler » plusieurs tours)
+    function nearestAngle(target, current) {
+      const TAU = Math.PI * 2;
+      return target + Math.round((current - target) / TAU) * TAU;
+    }
+    const defaultRotY = (key) => (key === "phone" ? -0.15 : -0.34);
+    const defaultRotX = (key) => (key === "atrium" ? 0.32 : 0.26);
+
     function activateLabModel(key) {
       if (!models[key]) return;
+      const changed = key !== activeModelKey;
       activeModelKey = key;
       Object.keys(models).forEach((k) => {
         models[k].visible = k === key;
       });
-      modelEntryScale = 0.86;
+      if (changed) {
+        modelEntryScale = 0.82;
+        modelRise = -0.55;
+        sweepT = 0;
+      }
       modelButtons.forEach((b) => {
         const isMatch = b.getAttribute("data-lab-model") === key;
         b.classList.toggle("active", isMatch);
@@ -1996,22 +2137,39 @@
       });
       if (labTitle && labMeta[key]) labTitle.textContent = labMeta[key].title;
       if (labSpec && labMeta[key]) labSpec.textContent = labMeta[key].spec;
-      targetRotY = key === "phone" ? -0.15 : -0.34;
-      targetRotX = key === "atrium" ? 0.32 : 0.26;
+      // Entrée en balayage : arrive de côté puis se pose sur l'angle de présentation
+      targetRotY = nearestAngle(defaultRotY(key), currentRotY);
+      if (changed) currentRotY = targetRotY - 0.9;
+      targetRotX = defaultRotX(key);
+      if (typeof onLabModelChanged === "function") onLabModelChanged(key);
     }
 
     modelButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", (e) => {
+        if (e.isTrusted) userTookControl();
+        closeHotspot(false);
         activateLabModel(btn.getAttribute("data-lab-model"));
       });
     });
 
+    // Depuis une carte produit : ouvre la maquette puis son premier point expliqué
     global.selectQuantisLabModel = function (key) {
+      if (!models[key]) return;
+      userTookControl();
+      introPlayed = true; // pas de travelling d'entrée : on va droit au point
+      closeHotspot(false);
       activateLabModel(key);
-      const labSection = document.getElementById("lab");
-      if (labSection) {
-        labSection.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
+      const target = document.querySelector(".product-lab-shell") || document.getElementById("lab");
+      if (!target) return;
+      if (global.QuantisMotion) global.QuantisMotion.scrollTo(target, { offset: -90 });
+      else target.scrollIntoView({ behavior: "smooth", block: "start" });
+      setTimeout(() => {
+        const first = hotspotData[key] && hotspotData[key][0];
+        if (first && activeModelKey === key) {
+          introPlayed = true;
+          openHotspot(first);
+        }
+      }, reduceMotion ? 50 : 1300);
     };
 
     const btnStress = document.getElementById("labStressBtn");
@@ -2035,8 +2193,10 @@
     const btnReset = document.getElementById("labResetBtn");
     if (btnReset) {
       btnReset.addEventListener("click", () => {
-        targetRotY = activeModelKey === "phone" ? -0.15 : -0.34;
-        targetRotX = activeModelKey === "atrium" ? 0.32 : 0.26;
+        userTookControl();
+        closeHotspot(false);
+        targetRotY = nearestAngle(defaultRotY(activeModelKey), currentRotY);
+        targetRotX = defaultRotX(activeModelKey);
         targetCamZ = baseCamZ;
         dragVelX = 0;
         dragVelY = 0;
@@ -2045,23 +2205,444 @@
 
     const btnZoomIn = document.getElementById("labZoomIn");
     const btnZoomOut = document.getElementById("labZoomOut");
-    if (btnZoomIn) btnZoomIn.addEventListener("click", () => (targetCamZ = Math.max(5.6, targetCamZ - 1.0)));
-    if (btnZoomOut) btnZoomOut.addEventListener("click", () => (targetCamZ = Math.min(14.0, targetCamZ + 1.0)));
+    if (btnZoomIn) btnZoomIn.addEventListener("click", () => { userTookControl(); targetCamZ = Math.max(5.6, targetCamZ - 1.0); });
+    if (btnZoomOut) btnZoomOut.addEventListener("click", () => { userTookControl(); targetCamZ = Math.min(14.0, targetCamZ + 1.0); });
 
     let isLabVisible = true;
+    let introPlayed = false;
     if ("IntersectionObserver" in window) {
       const obs = new IntersectionObserver(
         (entries) => {
           isLabVisible = entries[0].isIntersecting;
+          if (isLabVisible) {
+            clock.getDelta(); // pas de saut de simulation au retour
+            lastInteraction = performance.now();
+          }
+          // Travelling d'entrée : la caméra plonge vers la maquette à la 1re apparition
+          if (isLabVisible && !introPlayed) {
+            introPlayed = true;
+            if (!reduceMotion) {
+              camera.position.set(0, 5.4, baseCamZ + 7.5);
+              camY = 5.4;
+              currentRotY = targetRotY - 1.6;
+              modelEntryScale = 0.7;
+            }
+          }
         },
-        { threshold: 0.05 }
+        { threshold: 0.18 }
       );
       obs.observe(container);
     }
 
+    // ------------------------------------------------------------------------
+    // POINTS D'INTÉRÊT, VISITE GUIDÉE, EXPLORATION & TÉLÉMÉTRIE LIVE
+    // ------------------------------------------------------------------------
+    const reduceMotion = Boolean(
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+    const hotspotData = {
+      stock: [
+        { id: "s-scan", pos: [scannerX, floorY + 1.6, convZ], title: "Portique de scan laser",
+          text: "Chaque carton qui passe sous le portique est identifié par son code-barres et enregistré aussitôt dans Quantis-Stock. Aucune ressaisie, aucune erreur de comptage.",
+          metric: "Scan → stock en temps réel" },
+        { id: "s-crane", pos: [0.2, floorY + 2.95, 0.1], title: "Pont robotisé de rangement",
+          text: "Le pont 3 axes saisit les cartons scannés et les range dans le premier emplacement libre. L'inventaire se met à jour à chaque mouvement.",
+          metric: "Historique immuable des mouvements" },
+        { id: "s-rack", rotY: -0.25, pos: [-1.35, floorY + 2.2, rackZ], title: "Racks & emplacements multi-dépôts",
+          text: "Dépôts, niveaux et emplacements sont modélisés : vous savez où se trouve chaque article et quand réapprovisionner, avant la rupture.",
+          metric: "Stocks multi-dépôts & alertes" },
+        { id: "s-pos", rotY: -0.55, pos: [1.78, floorY + 1.6, 0.92], title: "Caisse POS & synchronisation",
+          text: "La caisse encaisse, imprime et décrémente le stock en local (SQLite Drift), puis se synchronise avec Spring Boot 4 / PostgreSQL 18 dès le retour du réseau.",
+          metric: "100 % opérationnel hors-ligne" }
+      ],
+      ia: [
+        { id: "i-gpu", rotY: 0.35, pos: [-1.05, floorY + 2.62, -0.15], title: "Station GPU souveraine",
+          text: "Les modèles tournent sur vos propres machines via Ollama : vos données et vos documents ne quittent pas l'entreprise.",
+          metric: "88,7 % des requêtes traitées en local" },
+        { id: "i-voice", pos: [-1.35, floorY + 1.3, 1.25], title: "Quantis Voice",
+          text: "Un double-clap réveille l'assistant : demandez à voix haute le CA du jour, les ruptures de stock ou les créances clients.",
+          metric: "Pilotage vocal de Quantis-Stock" },
+        { id: "i-agents", rotY: 0.1, pos: [1.58, 0.9, -0.25], title: "Agents autonomes OpenJarvis",
+          text: "Deep Research, Morning Digest, Monitor… les agents orchestrent outils et documents locaux pour livrer des synthèses prêtes à l'emploi.",
+          metric: "8 agents orchestrés" }
+      ],
+      phone: [
+        { id: "p-visio", pos: [-1.76, floorY + 1.78, 0.2], title: "Visio HD multi-participants",
+          text: "Réunions vidéo via LiveKit SFU, dans le navigateur ou l'application, sans plugin à installer.",
+          metric: "Opus HD 48 kHz · VP8 / H.264" },
+        { id: "p-pbx", rotY: -0.05, pos: [0.08, floorY + 2.4, -1.02], title: "Cœur téléphonique Asterisk",
+          text: "Le standard de l'entreprise hébergé chez vous : comptes SIP, plan de numérotation et journal des appels (CDR).",
+          metric: "Asterisk 20+ · PJSIP" },
+        { id: "p-tls", pos: [0.08, floorY + 1.05, 0.42], title: "Tunnel chiffré TLS / SRTP",
+          text: "Signalisation et flux audio/vidéo chiffrés de bout en bout ; le relais coturn traverse même les pare-feux les plus stricts.",
+          metric: "SRTP / TLS · relais coturn" },
+        { id: "p-mobile", rotY: -0.45, pos: [1.75, floorY + 1.78, 0.48], title: "Mobile terrain",
+          text: "Appels HD natifs sur Android (Kotlin) et iOS (Swift / CallKit), avec notifications PushKit même application fermée.",
+          metric: "Linphone SDK natif" }
+      ],
+      atrium: [
+        { id: "a-suite", rotY: 0.35, pos: [-1.38, floorY + 1.95, -0.95], title: "Suite en visite 360°",
+          text: "Vos clients visitent chambres et salles en 360° HD avant de réserver, directement depuis votre site.",
+          metric: "Visite 360° HD" },
+        { id: "a-qr", pos: [0.75, floorY + 0.8, 0.78], title: "Commande par QR code",
+          text: "Chaque table a son QR code : le client consulte la carte et commande depuis son téléphone, paiement Mobile Money compris.",
+          metric: "Carte QR & Mobile Money" },
+        { id: "a-kds", rotY: 0.15, pos: [1.42, floorY + 1.88, -1.68], title: "Écran cuisine (KDS)",
+          text: "Les commandes arrivent en temps réel en cuisine, avec le numéro de table et l'état de préparation.",
+          metric: "Commande cuisine temps réel" },
+        { id: "a-drone", obj: droneGroup, offsetY: 0.32, title: "Jumeau 3D de l'établissement",
+          text: "Plans 3D glTF et visites immersives Three.js de votre établissement, en marque blanche, consultables en ligne.",
+          metric: "Plans 3D glTF · marque blanche" }
+      ]
+    };
+    const modelOrder = ["stock", "ia", "phone", "atrium"];
+    const allHotspots = [];
+    modelOrder.forEach((key) =>
+      hotspotData[key].forEach((h, i) => {
+        h.model = key;
+        h.localIdx = i;
+        allHotspots.push(h);
+      })
+    );
+
+    const hotspotLayer = document.getElementById("labHotspotLayer");
+    const infoCard = document.getElementById("labInfoCard");
+    const infoKicker = document.getElementById("labInfoKicker");
+    const infoTitle = document.getElementById("labInfoTitle");
+    const infoText = document.getElementById("labInfoText");
+    const infoMetric = document.getElementById("labInfoMetric");
+    const infoProgress = document.getElementById("labInfoProgress");
+    const exploreCount = document.getElementById("labExploreCount");
+    const exploreBar = document.getElementById("labExploreBar");
+    const exploreDone = document.getElementById("labExploreDone");
+    const tourBtn = document.getElementById("labTourBtn");
+    const tourLabel = document.getElementById("labTourLabel");
+    const hintEl = document.getElementById("labHint");
+    const kpiHud = document.getElementById("labKpiHud");
+    const fsBtn = document.getElementById("labFullscreenBtn");
+    const shell = container.closest(".product-lab-shell");
+
+    // Exploration mémorisée d'une visite à l'autre
+    let visited = new Set();
+    try {
+      visited = new Set(JSON.parse(localStorage.getItem("quantisLabVisited") || "[]"));
+    } catch (err) {
+      visited = new Set();
+    }
+    function updateExploreUI() {
+      const n = allHotspots.filter((h) => visited.has(h.id)).length;
+      if (exploreCount) exploreCount.textContent = `${n}/${allHotspots.length}`;
+      if (exploreBar) exploreBar.style.transform = `scaleX(${n / allHotspots.length})`;
+      if (exploreDone) exploreDone.hidden = n < allHotspots.length;
+      if (shell) shell.classList.toggle("is-explored", n >= allHotspots.length);
+    }
+    function markVisited(h) {
+      if (visited.has(h.id)) return;
+      visited.add(h.id);
+      try {
+        localStorage.setItem("quantisLabVisited", JSON.stringify(Array.from(visited)));
+      } catch (err) {
+        /* stockage indisponible */
+      }
+      if (h.el) h.el.classList.add("is-visited");
+      updateExploreUI();
+    }
+
+    // Boutons-pins projetés depuis la 3D
+    allHotspots.forEach((h) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "lab-hotspot";
+      b.innerHTML = `<span class="lab-hotspot-dot" aria-hidden="true"></span><span class="lab-hotspot-label">${h.title}</span>`;
+      b.setAttribute("aria-label", `Découvrir : ${h.title}`);
+      if (visited.has(h.id)) b.classList.add("is-visited");
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        userTookControl();
+        if (activeHotspot === h) closeHotspot(true);
+        else openHotspot(h);
+      });
+      if (hotspotLayer) hotspotLayer.appendChild(b);
+      h.el = b;
+      h.local = new THREE.Vector3();
+      if (h.pos) h.local.set(h.pos[0], h.pos[1], h.pos[2]);
+    });
+    updateExploreUI();
+
+    let activeHotspot = null;
+    let lookY = -0.1;
+    let targetLookY = -0.1;
+    let modelRise = 0;
+    let camY = 2.35;
+    const tmpV = new THREE.Vector3();
+    const tmpW = new THREE.Vector3();
+
+    function hotspotLocal(h) {
+      if (h.obj) {
+        // Point attaché à un objet mobile (drone) : position dans le repère du modèle
+        tmpV.copy(h.obj.position);
+        tmpV.y += h.offsetY || 0;
+        return tmpV;
+      }
+      return tmpV.copy(h.local);
+    }
+
+    function openHotspot(h, fromTour) {
+      if (h.model !== activeModelKey) activateLabModel(h.model);
+      activeHotspot = h;
+      allHotspots.forEach((o) => o.el.classList.toggle("is-active", o === h));
+      const p = hotspotLocal(h);
+      // Fait pivoter la maquette pour amener le point face à la caméra
+      // Cadrage 3/4 : le point passe côté gauche (la fiche s'affiche à droite)
+      // Les éléments adossés au fond ont un angle de présentation dédié (vue de face)
+      const theta = Math.atan2(p.x, p.z);
+      const sideOffset = container.clientWidth < 760 ? 0 : 0.5;
+      const yaw = typeof h.rotY === "number" ? h.rotY : -theta - sideOffset;
+      targetRotY = nearestAngle(yaw, currentRotY);
+      targetRotX = 0.3;
+      if (container.clientWidth < 760) {
+        // Mobile : la fiche occupe le bas, on remonte le point dans le cadre
+        targetCamZ = baseCamZ;
+        targetLookY = Math.max(-1.9, Math.min(-0.4, p.y * 0.4 - 1.3));
+      } else {
+        targetCamZ = Math.max(6.4, baseCamZ * 0.86);
+        targetLookY = Math.max(-0.5, Math.min(0.7, p.y * 0.4));
+      }
+      if (infoDemo) {
+        infoDemo.textContent = `Demander une démo de ${productLabel(h.model)} →`;
+      }
+      if (infoCard) {
+        const list = hotspotData[h.model];
+        infoKicker.textContent = `${labMeta[h.model].title.split(" — ")[0]} · ${h.localIdx + 1}/${list.length}`;
+        infoTitle.textContent = h.title;
+        infoText.textContent = h.text;
+        infoMetric.textContent = h.metric;
+        infoCard.hidden = false;
+        infoCard.classList.toggle("is-touring", Boolean(fromTour));
+        // Relance l'animation d'entrée de la carte
+        infoCard.classList.remove("is-in");
+        void infoCard.offsetWidth;
+        infoCard.classList.add("is-in");
+      }
+      markVisited(h);
+      if (hintEl) hintEl.classList.add("is-gone");
+    }
+
+    function closeHotspot(resetView) {
+      activeHotspot = null;
+      allHotspots.forEach((o) => o.el.classList.remove("is-active"));
+      if (infoCard) infoCard.hidden = true;
+      targetLookY = -0.1;
+      if (resetView) {
+        targetCamZ = baseCamZ;
+        targetRotX = defaultRotX(activeModelKey);
+      }
+    }
+
+    function stepHotspot(dir) {
+      const idx = activeHotspot ? allHotspots.indexOf(activeHotspot) : -1;
+      const next = allHotspots[(idx + dir + allHotspots.length) % allHotspots.length];
+      openHotspot(next, tourActive);
+    }
+
+    // Démo : pré-remplit le formulaire de contact avec le produit et le point consulté
+    const infoDemo = document.getElementById("labInfoDemo");
+    function productLabel(key) {
+      return labMeta[key] ? labMeta[key].title.split(" — ")[0] : "Quantis";
+    }
+    if (infoDemo) {
+      infoDemo.addEventListener("click", () => {
+        const h = activeHotspot;
+        if (!h) return;
+        userTookControl();
+        const name = productLabel(h.model);
+        const goContact = () => {
+          if (global.QuantisContact) {
+            global.QuantisContact.prefill({
+              product: h.model,
+              message:
+                `Bonjour, j'ai découvert « ${h.title} » dans l'atelier 3D de Quantis ` +
+                `et je souhaite une démonstration de ${name} pour mon organisation.\n\n` +
+                `Secteur d'activité : \nNombre d'utilisateurs / de sites : \nDélai souhaité : `
+            });
+          }
+        };
+        if (document.fullscreenElement) {
+          document.exitFullscreen().then(goContact, goContact);
+        } else {
+          goContact();
+        }
+      });
+    }
+
+    const btnNext = document.getElementById("labInfoNext");
+    const btnPrev = document.getElementById("labInfoPrev");
+    const btnClose = document.getElementById("labInfoClose");
+    if (btnNext) btnNext.addEventListener("click", () => { userTookControl(); stepHotspot(1); });
+    if (btnPrev) btnPrev.addEventListener("click", () => { userTookControl(); stepHotspot(-1); });
+    if (btnClose) btnClose.addEventListener("click", () => { userTookControl(); closeHotspot(true); });
+
+    // Visite guidée : manuelle (bouton) ou automatique après quelques secondes d'inactivité
+    const TOUR_STEP = 6.5;
+    let tourActive = false;
+    let tourClock = 0;
+    let lastInteraction = performance.now();
+    let autoTourBlockedUntil = 0;
+
+    function setTour(on) {
+      tourActive = on;
+      tourClock = 0;
+      if (tourBtn) {
+        tourBtn.classList.toggle("active", on);
+        tourBtn.setAttribute("aria-pressed", String(on));
+      }
+      if (tourLabel) tourLabel.textContent = on ? "Pause visite" : "Visite guidée";
+      if (shell) shell.classList.toggle("is-touring", on);
+      if (on) {
+        const start = activeHotspot ? activeHotspot : null;
+        if (start) openHotspot(start, true);
+        else stepHotspot(1);
+      } else if (infoCard) {
+        infoCard.classList.remove("is-touring");
+      }
+    }
+    function userTookControl() {
+      lastInteraction = performance.now();
+      autoTourBlockedUntil = lastInteraction + 25000;
+      if (tourActive) setTour(false);
+    }
+    if (tourBtn) {
+      tourBtn.addEventListener("click", () => {
+        const wasOn = tourActive;
+        lastInteraction = performance.now();
+        autoTourBlockedUntil = lastInteraction + 25000;
+        setTour(!wasOn);
+      });
+    }
+    canvas.addEventListener("pointerdown", () => userTookControl());
+
+    // Parallaxe douce : la maquette suit légèrement le pointeur
+    let ptrX = 0;
+    let ptrY = 0;
+    let parX = 0;
+    let parY = 0;
+    container.addEventListener("pointermove", (e) => {
+      const r = container.getBoundingClientRect();
+      ptrX = ((e.clientX - r.left) / r.width) * 2 - 1;
+      ptrY = ((e.clientY - r.top) / r.height) * 2 - 1;
+    });
+    container.addEventListener("pointerleave", () => {
+      ptrX = 0;
+      ptrY = 0;
+    });
+
+    // Plein écran
+    if (fsBtn && shell && shell.requestFullscreen) {
+      fsBtn.addEventListener("click", () => {
+        userTookControl();
+        if (document.fullscreenElement) document.exitFullscreen();
+        else shell.requestFullscreen().catch(() => {});
+      });
+      document.addEventListener("fullscreenchange", () => {
+        const on = document.fullscreenElement === shell;
+        fsBtn.classList.toggle("active", on);
+        fsBtn.setAttribute("aria-label", on ? "Quitter le plein écran" : "Plein écran");
+        setTimeout(handleResize, 60);
+      });
+    } else if (fsBtn) {
+      fsBtn.hidden = true;
+    }
+
+    // Télémétrie live par produit (valeurs de la simulation en cours)
+    let kpiTimer = 0;
+    const jitter = (base, amp) => base + (Math.random() - 0.5) * amp;
+    function kpiRows(key) {
+      const st = isStressTest;
+      if (key === "stock") {
+        return [
+          ["Cartons scannés", String(stockScannedCount)],
+          ["Emplacements occupés", `${stockPlacedCount}/${rackSlots.length}`],
+          ["Réseau", st ? "Pic de charge" : "Hors-ligne OK"]
+        ];
+      }
+      if (key === "ia") {
+        return [
+          ["Exécution locale", `${jitter(st ? 86.2 : 88.7, 0.6).toFixed(1).replace(".", ",")} %`],
+          ["Agents actifs", st ? "8/8" : `${Math.round(jitter(5, 2))}/8`],
+          ["Réveil vocal", "Double-clap"]
+        ];
+      }
+      if (key === "phone") {
+        return [
+          ["Appels simultanés", String(Math.round(jitter(st ? 46 : 12, st ? 6 : 3)))],
+          ["Codec", "Opus 48 kHz"],
+          ["Chiffrement", "SRTP / TLS ✓"]
+        ];
+      }
+      return [
+        ["Commandes QR", String(atriumOrderSeq)],
+        ["Table active", atriumSpots[Math.max(0, lastAtriumActiveIdx)].label],
+        ["Visite 360°", "En ligne"]
+      ];
+    }
+    function renderKpis() {
+      if (!kpiHud) return;
+      kpiHud.innerHTML = kpiRows(activeModelKey)
+        .map(([k, v]) => `<div class="lab-kpi"><span class="lab-kpi-k">${k}</span><span class="lab-kpi-v">${v}</span></div>`)
+        .join("");
+    }
+    renderKpis();
+
+    function onLabModelChanged() {
+      renderKpis();
+      kpiTimer = 0;
+    }
+
+    function updateHotspots() {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      const model = models[activeModelKey];
+      // Direction caméra (plan horizontal) pour estomper les points cachés derrière
+      tmpW.set(camera.position.x, 0, camera.position.z).normalize();
+      const camDx = tmpW.x;
+      const camDz = tmpW.z;
+      for (let i = 0; i < allHotspots.length; i++) {
+        const hs = allHotspots[i];
+        if (hs.model !== activeModelKey) {
+          if (hs.el.__shown !== false) {
+            hs.el.style.display = "none";
+            hs.el.__shown = false;
+          }
+          continue;
+        }
+        if (hs.el.__shown !== true) {
+          hs.el.style.display = "";
+          hs.el.__shown = true;
+        }
+        const world = model.localToWorld(tmpW.copy(hotspotLocal(hs)));
+        const len = Math.hypot(world.x, world.z) || 1;
+        const facing = (world.x * camDx + world.z * camDz) / len;
+        world.project(camera);
+        const x = (world.x * 0.5 + 0.5) * w;
+        const y = (-world.y * 0.5 + 0.5) * h;
+        hs.el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+        hs.el.classList.toggle("is-behind", facing < -0.25 && hs !== activeHotspot);
+        // La fiche se place du côté opposé au point actif pour ne jamais le masquer
+        if (hs === activeHotspot && infoCard && w >= 760) {
+          const wantLeft = x > w * 0.56;
+          if (infoCard.__left !== wantLeft) {
+            infoCard.__left = wantLeft;
+            infoCard.classList.toggle("is-left", wantLeft);
+          }
+        }
+      }
+    }
+
     function handleResize() {
       const s = getSize();
+      const wasBase = Math.abs(targetCamZ - baseCamZ) < 0.01;
       baseCamZ = s.w < 600 ? 11.8 : 8.9;
+      if (wasBase) targetCamZ = baseCamZ;
       camera.aspect = s.w / s.h;
       camera.updateProjectionMatrix();
       renderer.setSize(s.w, s.h);
@@ -2070,12 +2651,52 @@
 
     const clock = new THREE.Clock();
     let frameCount = 0;
+    let perfAcc = 0;
+    let perfN = 0;
+    let qualityLevel = 0;
+    const maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    function applyQuality() {
+      const ratios = [maxPixelRatio, Math.min(maxPixelRatio, 1.5), 1, 0.85];
+      renderer.setPixelRatio(ratios[qualityLevel]);
+      const s = getSize();
+      renderer.setSize(s.w, s.h);
+      if (qualityLevel >= 2 && keyLight.shadow.mapSize.width > 1024) {
+        keyLight.shadow.mapSize.set(1024, 1024);
+        if (keyLight.shadow.map) {
+          keyLight.shadow.map.dispose();
+          keyLight.shadow.map = null;
+        }
+      }
+      if (qualityLevel >= 3) {
+        lightBeam.visible = false;
+        floorGlow.visible = false;
+        scene.environment = null; // reflets HDR coupés en dernier recours
+        hemiLight.intensity = 0.92;
+      }
+    }
 
     function animateLab() {
       requestAnimationFrame(animateLab);
       if (!isLabVisible) return;
 
-      const dt = Math.min(clock.getDelta(), 0.05);
+      const rawDt = clock.getDelta();
+      const dt = Math.min(rawDt, 0.05);
+
+      // Qualité adaptative : si la machine peine (> 24 ms / image), on allège
+      if (rawDt < 0.5 && !document.hidden) {
+        perfAcc += rawDt;
+        perfN++;
+        if (perfN >= 30) {
+          const avg = perfAcc / perfN;
+          perfAcc = 0;
+          perfN = 0;
+          if (avg > 0.024 && qualityLevel < 3) {
+            // Machine très lente : on saute directement deux paliers
+            qualityLevel = Math.min(3, qualityLevel + (avg > 0.06 ? 2 : 1));
+            applyQuality();
+          }
+        }
+      }
       const t = clock.elapsedTime;
       const speedMult = isStressTest ? 2.35 : 1.0;
       frameCount++;
@@ -2085,23 +2706,74 @@
       rimLight.intensity = isStressTest ? 2.1 : 1.45 + 0.2 * Math.sin(t * 1.8);
       outerRingMat.opacity = isStressTest ? 0.55 + 0.18 * Math.sin(t * 5.0) : 0.32;
 
-      // Rotation lente harmonieuse laissant observer clairement la machinerie
-      if (!isDragging) {
-        targetRotY += 0.0018 * (isStressTest ? 1.4 : 1.0) + dragVelY;
-        targetRotX = Math.max(-0.28, Math.min(0.75, targetRotX + dragVelX));
-        dragVelY *= 0.91;
-        dragVelX *= 0.91;
+      const f60 = dt * 60;
+      const k = (factor) => 1 - Math.pow(1 - factor, f60);
+
+      // Visite guidée (auto après 7 s d'inactivité, coupée dès que l'on reprend la main)
+      const nowMs = performance.now();
+      if (!tourActive && !reduceMotion && !isDragging && nowMs > autoTourBlockedUntil &&
+          nowMs - lastInteraction > 7000) {
+        setTour(true);
       }
-      currentRotY += (targetRotY - currentRotY) * 0.09;
-      currentRotX += (targetRotX - currentRotX) * 0.09;
-      modelEntryScale += (1.0 - modelEntryScale) * 0.11;
+      if (tourActive) {
+        tourClock += dt;
+        if (infoProgress) infoProgress.style.transform = `scaleX(${Math.min(1, tourClock / TOUR_STEP).toFixed(4)})`;
+        if (tourClock >= TOUR_STEP) {
+          tourClock = 0;
+          stepHotspot(1);
+        }
+      }
 
-      stageRoot.rotation.y = currentRotY;
-      stageRoot.rotation.x = currentRotX;
+      // Rotation lente harmonieuse (suspendue pendant la lecture d'un point d'intérêt)
+      if (!isDragging) {
+        const idleSpin = activeHotspot ? 0 : 0.0018 * (isStressTest ? 1.4 : 1.0);
+        targetRotY += idleSpin * f60 + dragVelY;
+        targetRotX = Math.max(-0.28, Math.min(0.75, targetRotX + dragVelX));
+        dragVelY *= Math.pow(0.91, f60);
+        dragVelX *= Math.pow(0.91, f60);
+      }
+      currentRotY += (targetRotY - currentRotY) * k(0.075);
+      currentRotX += (targetRotX - currentRotX) * k(0.075);
+      modelEntryScale += (1.0 - modelEntryScale) * k(0.08);
+      modelRise += (0 - modelRise) * k(0.09);
+
+      parX += (ptrX - parX) * k(0.05);
+      parY += (ptrY - parY) * k(0.05);
+
+      stageRoot.rotation.y = currentRotY + parX * 0.12;
+      stageRoot.rotation.x = currentRotX + parY * 0.05;
       stageRoot.scale.setScalar(modelEntryScale);
+      if (models[activeModelKey]) models[activeModelKey].position.y = modelRise;
 
-      camera.position.z += (targetCamZ - camera.position.z) * 0.085;
-      camera.lookAt(0, -0.1, 0);
+      camY += (2.35 - camY) * k(0.045);
+      camera.position.x += (parX * 0.45 - camera.position.x) * k(0.06);
+      camera.position.y = camY - parY * 0.25;
+      camera.position.z += (targetCamZ - camera.position.z) * k(0.06);
+      lookY += (targetLookY - lookY) * k(0.07);
+      camera.lookAt(0, lookY, 0);
+
+      // Atmosphère
+      sweepT = Math.min(1, sweepT + dt * 0.9);
+      const sw = 1 - Math.pow(1 - sweepT, 3);
+      sweepRing.scale.setScalar(0.3 + sw * 3.6);
+      sweepMat.opacity = sweepT < 1 ? (1 - sweepT) * 0.85 : 0;
+      beamMat.opacity = (isStressTest ? 0.1 : 0.07) + Math.sin(t * 0.7) * 0.012;
+      const dp = dustGeo.attributes.position.array;
+      for (let i = 0; i < DUST; i++) {
+        const i3 = i * 3;
+        dp[i3 + 1] += dt * (0.05 + (dustSeed[i] % 1) * 0.08) * speedMult;
+        dp[i3] += Math.sin(t * 0.3 + dustSeed[i]) * dt * 0.03;
+        if (dp[i3 + 1] > 3.8) dp[i3 + 1] = -1.4;
+      }
+      dustGeo.attributes.position.needsUpdate = true;
+      dust.rotation.y = t * 0.02;
+
+      // Télémétrie
+      kpiTimer += dt;
+      if (kpiTimer > 0.6) {
+        kpiTimer = 0;
+        renderKpis();
+      }
 
       if (activeModelKey === "stock") {
         updateStockSimulation(dt, isStressTest);
@@ -2179,6 +2851,7 @@
       }
 
       renderer.render(scene, camera);
+      updateHotspots();
     }
 
     animateLab();

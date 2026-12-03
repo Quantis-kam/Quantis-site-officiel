@@ -51,7 +51,8 @@
   <link rel="icon" type="image/jpeg" href="logo.jpeg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=40">
+  <script>document.documentElement.classList.add("js");</script>
+  <link rel="stylesheet" href="styles.css?v=44">
 
   <!-- ═══ SCHEMA.ORG JSON-LD STRUCTURED DATA ═══ -->
   <script type="application/ld+json">
@@ -387,6 +388,44 @@
       </div>
     </section>
 
+    <!-- ═══ BANDEAU TECHNOLOGIQUE DÉFILANT (réagit à la vitesse et au sens du scroll) ═══ -->
+    <div class="tech-marquee" role="region" aria-label="Technologies maîtrisées par Quantis">
+      <div class="tech-marquee-track" data-marquee>
+        <div class="tech-marquee-group">
+          <span class="tech-marquee-item">Flutter</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">Spring Boot 4</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item">PostgreSQL 18</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">Three.js</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item">Asterisk PJSIP</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">WebRTC</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item">Ollama</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">OpenJarvis</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item">Next.js</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">SQLite Drift</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item">Fibre Optique</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">LiveKit SFU</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item">Kotlin &amp; Swift</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">Rust &amp; Python</span><span class="tech-marquee-sep">✦</span>
+        </div>
+        <div class="tech-marquee-group" aria-hidden="true">
+          <span class="tech-marquee-item">Flutter</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">Spring Boot 4</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item">PostgreSQL 18</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">Three.js</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item">Asterisk PJSIP</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">WebRTC</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item">Ollama</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">OpenJarvis</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item">Next.js</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">SQLite Drift</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item">Fibre Optique</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">LiveKit SFU</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item">Kotlin &amp; Swift</span><span class="tech-marquee-sep">✦</span>
+          <span class="tech-marquee-item is-outline">Rust &amp; Python</span><span class="tech-marquee-sep">✦</span>
+        </div>
+      </div>
+    </div>
+
     <!-- ═══ 2. QUI NOUS SOMMES, NOTRE IMAGE & NOTRE MISSION (SCÈNE ROYAL OUVERTE -> Q↗ 3D VISIBLE) ═══ -->
     <section class="band-royal section-pad" id="manifeste">
       <div class="container">
@@ -604,7 +643,7 @@
                       <span aria-hidden="true">→</span>
                     </button>
                   </div>
-                  <a href="#contact" class="product-devis-link">Déployer</a>
+                  <a href="#contact" class="product-devis-link" data-contact-product="stock">Déployer</a>
                 </div>
               </div>
             </div>
@@ -664,7 +703,7 @@
                     <span>Voir l'architecture 3D</span>
                     <span aria-hidden="true">→</span>
                   </button>
-                  <a href="#contact" class="product-devis-link">Déployer</a>
+                  <a href="#contact" class="product-devis-link" data-contact-product="ia">Déployer</a>
                 </div>
               </div>
             </div>
@@ -724,7 +763,7 @@
                     <span>Voir l'architecture 3D</span>
                     <span aria-hidden="true">→</span>
                   </button>
-                  <a href="#contact" class="product-devis-link">Déployer</a>
+                  <a href="#contact" class="product-devis-link" data-contact-product="phone">Déployer</a>
                 </div>
               </div>
             </div>
@@ -784,7 +823,7 @@
                     <span>Voir l'architecture 3D</span>
                     <span aria-hidden="true">→</span>
                   </button>
-                  <a href="#contact" class="product-devis-link">Déployer</a>
+                  <a href="#contact" class="product-devis-link" data-contact-product="atrium">Déployer</a>
                 </div>
               </div>
             </div>
@@ -830,6 +869,16 @@
               <button type="button" class="lab-tab-btn" data-lab-model="atrium" aria-pressed="false">04 ·
                 Quantis Atrium</button>
             </div>
+            <div class="lab-topbar-actions">
+            <button type="button" class="lab-tour-btn" id="labTourBtn" aria-pressed="false">
+              <svg class="lab-tour-play" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4" />
+              </svg>
+              <svg class="lab-tour-pause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="5" y="4" width="5" height="16" rx="1" /><rect x="14" y="4" width="5" height="16" rx="1" />
+              </svg>
+              <span id="labTourLabel">Visite guidée</span>
+            </button>
             <button type="button" class="lab-stress-btn" id="labStressBtn" aria-pressed="false">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
                 aria-hidden="true">
@@ -837,13 +886,22 @@
               </svg>
               <span>Simuler Montée en Charge</span>
             </button>
+            </div>
           </div>
 
           <div class="product-lab-viewport">
-            <canvas id="quantis-lab-canvas"></canvas>
+            <canvas id="quantis-lab-canvas" aria-label="Maquette 3D interactive du produit sélectionné"></canvas>
+            <div class="lab-hotspot-layer" id="labHotspotLayer"></div>
             <div class="lab-viewport-hud-top">
-              <span class="lab-badge-3d">WEBGL PBR · INSPECTION 360°</span>
+              <span class="lab-badge-3d"><span class="lab-live-dot" aria-hidden="true"></span>SIMULATION LIVE<span class="lab-badge-extra"> · INSPECTION 360°</span></span>
               <div class="lab-controls-dock">
+                <button type="button" class="lab-ctrl-btn" id="labFullscreenBtn" title="Plein écran"
+                  aria-label="Plein écran">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" />
+                    <line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
+                  </svg>
+                </button>
                 <button type="button" class="lab-ctrl-btn" id="labZoomIn" title="Zoom avant"
                   aria-label="Zoom avant">+</button>
                 <button type="button" class="lab-ctrl-btn" id="labZoomOut" title="Zoom arrière"
@@ -852,6 +910,29 @@
                   aria-label="Réinitialiser la vue">↺</button>
               </div>
             </div>
+
+            <div class="lab-kpi-hud" id="labKpiHud" aria-hidden="true"></div>
+
+            <div class="lab-hint" id="labHint">
+              <span class="lab-hint-dot" aria-hidden="true"></span>
+              Cliquez sur les points lumineux pour explorer
+            </div>
+
+            <aside class="lab-info-card" id="labInfoCard" hidden aria-live="polite">
+              <div class="lab-info-progress"><span id="labInfoProgress"></span></div>
+              <div class="lab-info-head">
+                <span class="lab-info-kicker" id="labInfoKicker"></span>
+                <button type="button" class="lab-info-close" id="labInfoClose" aria-label="Fermer">×</button>
+              </div>
+              <h4 class="lab-info-title" id="labInfoTitle"></h4>
+              <p class="lab-info-text" id="labInfoText"></p>
+              <div class="lab-info-metric" id="labInfoMetric"></div>
+              <button type="button" class="lab-info-demo" id="labInfoDemo">Demander une démo →</button>
+              <div class="lab-info-nav">
+                <button type="button" class="lab-info-btn" id="labInfoPrev" aria-label="Point précédent">←</button>
+                <button type="button" class="lab-info-btn lab-info-btn-next" id="labInfoNext">Point suivant →</button>
+              </div>
+            </aside>
           </div>
 
           <div class="product-lab-footer">
@@ -859,7 +940,14 @@
               <h3 id="labModelTitle">Quantis-Stock — Simulation Entrepôt Automatisé &amp; POS Live (stock.quantisbf.com)</h3>
               <p id="labModelSpec">Convoyeur motorisé · Scan code-barres laser · Pont robotisé de rangement en racks · Sync POS temps réel</p>
             </div>
-            <span class="lab-drag-cue">Glisser avec la souris pour pivoter</span>
+            <div class="lab-explore">
+              <div class="lab-explore-row">
+                <span class="lab-explore-label">Exploration</span>
+                <span class="lab-explore-count" id="labExploreCount">0/15</span>
+              </div>
+              <div class="lab-explore-track"><span id="labExploreBar"></span></div>
+              <a href="#contact" class="lab-explore-done" id="labExploreDone" hidden>Tout exploré ✦ Parlons de votre projet →</a>
+            </div>
           </div>
         </div>
       </div>
@@ -1525,9 +1613,11 @@
   <!-- Three.js r128 avec fallback CDN automatique -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
     onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'"></script>
-  <script src="js/quantis-scene.js?v=40"></script>
-  <script src="js/quantis-product-lab.js?v=40"></script>
-  <script src="app.js?v=40"></script>
+  <script src="js/vendor/lenis.min.js?v=1.3.4"></script>
+  <script src="js/quantis-scene.js?v=41"></script>
+  <script src="js/quantis-product-lab.js?v=44"></script>
+  <script src="js/quantis-motion.js?v=42"></script>
+  <script src="app.js?v=44"></script>
 </body>
 
 </html>
