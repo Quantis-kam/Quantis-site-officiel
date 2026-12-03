@@ -2318,6 +2318,21 @@
     const tourBtn = document.getElementById("labTourBtn");
     const tourLabel = document.getElementById("labTourLabel");
     const hintEl = document.getElementById("labHint");
+
+    // Mobile : la fiche passe sous la maquette au lieu de la recouvrir
+    if (infoCard && window.matchMedia) {
+      const mqCardBelow = window.matchMedia("(max-width: 760px)");
+      const placeInfoCard = () => {
+        if (mqCardBelow.matches) {
+          if (infoCard.parentElement === container) container.after(infoCard);
+        } else if (infoCard.parentElement !== container) {
+          container.appendChild(infoCard);
+        }
+      };
+      placeInfoCard();
+      if (mqCardBelow.addEventListener) mqCardBelow.addEventListener("change", placeInfoCard);
+      else if (mqCardBelow.addListener) mqCardBelow.addListener(placeInfoCard);
+    }
     const kpiHud = document.getElementById("labKpiHud");
     const fsBtn = document.getElementById("labFullscreenBtn");
     const shell = container.closest(".product-lab-shell");
@@ -2401,9 +2416,9 @@
       targetRotY = nearestAngle(yaw, currentRotY);
       targetRotX = 0.3;
       if (container.clientWidth < 760) {
-        // Mobile : la fiche occupe le bas, on remonte le point dans le cadre
+        // Mobile : la fiche s'affiche sous la maquette, le point reste centré
         targetCamZ = baseCamZ;
-        targetLookY = Math.max(-1.9, Math.min(-0.4, p.y * 0.4 - 1.3));
+        targetLookY = Math.max(-0.5, Math.min(0.7, p.y * 0.4));
       } else {
         targetCamZ = Math.max(6.4, baseCamZ * 0.86);
         targetLookY = Math.max(-0.5, Math.min(0.7, p.y * 0.4));

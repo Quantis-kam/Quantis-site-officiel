@@ -936,9 +936,18 @@
       });
     });
 
+    // Mobile : la barre d'adresse qui apparaît / disparaît pendant le scroll
+    // déclenche des « resize » de hauteur seule. Réallouer le canvas WebGL à
+    // chaque fois provoque des à-coups : on ne réagit qu'aux vrais changements
+    // (largeur, rotation ou variation de hauteur importante).
+    let lastResizeW = window.innerWidth;
+    let lastResizeH = window.innerHeight;
     function onResize() {
       const w = window.innerWidth;
       const h = window.innerHeight;
+      if (w === lastResizeW && Math.abs(h - lastResizeH) < 160) return;
+      lastResizeW = w;
+      lastResizeH = h;
       const mob = w < 768;
       camera.aspect = w / h;
       camera.position.z = mob ? 54 : 42;

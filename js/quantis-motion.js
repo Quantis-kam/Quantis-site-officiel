@@ -68,7 +68,9 @@
     // ------------------------------------------------------------------------
     // 1. SMOOTH SCROLL INERTIEL
     // ------------------------------------------------------------------------
-    if (!reduceMotion && typeof global.Lenis === "function") {
+    // Sur écran tactile, le défilement natif (inertie du système) est le plus
+    // fluide : Lenis n'est activé que pour la souris / le pavé tactile.
+    if (!reduceMotion && finePointer && typeof global.Lenis === "function") {
       try {
         Motion.lenis = new global.Lenis({
           lerp: 0.09,
@@ -185,7 +187,22 @@
         if (Motion.lenis) Motion.lenis.resize();
       });
     }
-    global.addEventListener("resize", queueMeasure, { passive: true });
+    // Ignore les « resize » de hauteur seule dus à la barre d'adresse mobile
+    // (relancer toutes les mesures en plein scroll provoque des blocages)
+    let lastW = global.innerWidth;
+    let lastH = global.innerHeight;
+    global.addEventListener(
+      "resize",
+      () => {
+        const w = global.innerWidth;
+        const h = global.innerHeight;
+        if (w === lastW && Math.abs(h - lastH) < 160) return;
+        lastW = w;
+        lastH = h;
+        queueMeasure();
+      },
+      { passive: true }
+    );
     global.addEventListener("load", queueMeasure);
     if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(queueMeasure);
     if ("ResizeObserver" in global) {

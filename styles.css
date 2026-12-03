@@ -3491,14 +3491,19 @@ footer {
   .product-lab-viewport { height: clamp(420px, 72vh, 560px); }
   .lab-kpi-hud { left: 12px; bottom: 12px; }
   .lab-kpi { min-width: 0; gap: 12px; padding: 5px 10px; }
+  /* La fiche est déplacée sous la maquette (voir quantis-product-lab.js) */
   .lab-info-card,
   .lab-info-card.is-left {
-    top: auto;
-    bottom: 12px;
-    right: 12px;
-    left: 12px;
+    position: relative;
+    inset: auto;
     width: auto;
+    margin: 12px 12px 0;
     padding: 14px 16px 12px;
+  }
+  .lab-info-card.is-in { animation-name: labCardInBelow; }
+  @keyframes labCardInBelow {
+    from { opacity: 0; transform: translate3d(0, 12px, 0); }
+    to { opacity: 1; transform: none; }
   }
   .lab-info-text { font-size: 0.8rem; margin-bottom: 10px; }
   .product-lab-viewport:has(.lab-info-card:not([hidden])) .lab-kpi-hud,
